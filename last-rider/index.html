@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>LAST RIDER — Malik et les missions de sauvetage</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d1016; color: #fff; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    button { font: inherit; }
+    canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; background: #0d1016; }
+    .hidden { display: none !important; }
+    #hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+    .hud-top { display: flex; gap: 10px; padding: 14px; flex-wrap: wrap; }
+    .hud-box { min-width: 150px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(8,12,18,.78); }
+    .hud-box span { display: block; margin-bottom: 4px; color: #9fb0c2; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .hud-box strong { display: block; font-size: 16px; line-height: 1.25; }
+    .hud-box.wide { min-width: 290px; }
+    .bar { width: 150px; height: 10px; margin: 5px 0; border-radius: 999px; background: #3a2630; overflow: hidden; }
+    #hud-health { width: 100%; height: 100%; background: #70d6a0; }
+    #toast { position: absolute; left: 50%; bottom: 88px; max-width: min(620px, 90vw); transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: rgba(8,12,18,.85); color: #ffd166; text-align: center; font-size: 14px; }
+    .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: rgba(7,10,15,.84); }
+    .panel { width: min(620px, 100%); max-height: 94vh; overflow: auto; padding: 28px; border: 1px solid rgba(255,255,255,.16); border-radius: 24px; background: rgba(15,20,29,.97); box-shadow: 0 24px 80px rgba(0,0,0,.5); text-align: center; }
+    .eyebrow { margin: 0 0 8px; color: #ffd166; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0 0 14px; font-size: clamp(36px, 8vw, 64px); line-height: .95; letter-spacing: -.04em; }
+    h1 em { color: #ffd166; font-style: normal; }
+    #menu-moto { display: block; width: min(250px, 60vw); max-height: 180px; margin: 12px auto; object-fit: contain; }
+    .lead { margin: 12px auto 18px; max-width: 520px; color: #c8d0dc; line-height: 1.55; }
+    .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin: 18px 0; text-align: left; }
+    .control { padding: 10px 12px; border-radius: 11px; background: rgba(255,255,255,.06); color: #dce3ec; font-size: 13px; }
+    .control b { color: #fff; }
+    .primary, .secondary { width: 100%; margin-top: 10px; padding: 13px 18px; border: 0; border-radius: 13px; font-weight: 800; cursor: pointer; }
+    .primary { background: #ffd166; color: #2b210b; box-shadow: 0 6px 0 #b88922; }
+    .secondary { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; }
+    .primary:active { transform: translateY(3px); box-shadow: 0 3px 0 #b88922; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .best { min-height: 18px; margin: 14px 0 0; color: #9fb0c2; font-size: 13px; }
+    .upgrades { display: grid; gap: 4px; margin: 14px 0; }
+    #result-reason, #complete-reward { color: #d8e0ea; }
+    #touch { position: fixed; inset: auto 18px 18px; z-index: 6; display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+    .touch-group { display: flex; gap: 10px; pointer-events: auto; }
+    .touch-button { width: 60px; height: 60px; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: rgba(8,12,18,.72); color: #fff; font-size: 20px; font-weight: 900; touch-action: none; user-select: none; }
+    .touch-button.active { background: #ffd166; color: #2b210b; }
+    @media (hover: none), (pointer: coarse) { #touch { display: flex; } }
+    @media (max-width: 560px) { .panel { padding: 20px; } .controls { grid-template-columns: 1fr; } .hud-box { min-width: 120px; } .hud-box.wide { min-width: 220px; } }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="960" height="540" aria-label="LAST RIDER 3D stylisé"></canvas>
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-box wide"><span id="hud-mission"></span><strong id="hud-objective"></strong></div>
+      <div class="hud-box"><span>Vie de Malik</span><div class="bar"><div id="hud-health"></div></div><strong id="hud-health-text"></strong></div>
+      <div class="hud-box"><span>Vitesse</span><strong id="hud-speed"></strong><span id="hud-timer"></span></div>
+      <div class="hud-box"><span>Argent</span><strong id="hud-money"></strong></div>
+    </div>
+    <div id="toast" class="hidden"></div>
+  </div>
+  <div id="menu" class="overlay">
+    <section class="panel">
+      <p class="eyebrow">Prototype 3D stylisé · browser</p>
+      <h1>LAST <em>RIDER</em></h1>
+      <img id="menu-moto" src="assets/moto-sprite.webp" alt="Moto de référence fournie">
+      <p class="lead"><b>Malik, 29 ans</b>, ancien agent de sécurité devenu secouriste indépendant. Sur sa DR300 rouge, il affronte les accidents, les poursuites et le compte à rebours pour sauver des vies.</p>
+      <div class="controls">
+        <div class="control"><b>Accélérer / freiner</b><br>W / S ou ↑ / ↓</div>
+        <div class="control"><b>Diriger</b><br>A / D ou ← / →</div>
+        <div class="control"><b>Dériver</b><br>Espace</div>
+        <div class="control"><b>Wheeling</b><br>Maj</div>
+        <div class="control"><b>Interagir</b><br>E</div>
+        <div class="control"><b>Pause</b><br>P ou Échap</div>
+      </div>
+      <button id="start" class="primary">Commencer la campagne</button>
+      <p id="menu-profile" class="best"></p>
+    </section>
+  </div>
+  <div id="story" class="overlay hidden">
+    <section class="panel">
+      <p id="story-kicker" class="eyebrow"></p>
+      <h1 id="story-title"></h1>
+      <p id="story-text" class="lead"></p>
+      <button id="story-start" class="primary">Démarrer la mission</button>
+    </section>
+  </div>
+  <div id="mission-complete" class="overlay hidden">
+    <section class="panel">
+      <p class="eyebrow">Mission terminée</p>
+      <h1 id="complete-title"></h1>
+      <p id="complete-reward" class="lead"></p>
+      <div class="upgrades">
+        <button id="upgrade-engine" class="secondary"></button>
+        <button id="upgrade-armor" class="secondary"></button>
+        <button id="upgrade-bike" class="secondary"></button>
+      </div>
+      <button id="next-mission" class="primary">Mission suivante</button>
+    </section>
+  </div>
+  <div id="game-over" class="overlay hidden">
+    <section class="panel">
+      <p class="eyebrow">Course terminée</p>
+      <h1 id="game-over-title">DÉFAITE</h1>
+      <p id="game-over-reason" class="lead"></p>
+      <button id="retry" class="primary">Réessayer la mission</button>
+      <button id="back-menu" class="secondary">Retour au menu</button>
+    </section>
+  </div>
+  <div id="touch">
+    <div class="touch-group">
+      <button class="touch-button" data-control="left" aria-label="Gauche">◀</button>
+      <button class="touch-button" data-control="right" aria-label="Droite">▶</button>
+      <button class="touch-button" data-control="drift" aria-label="Dériver">↔</button>
+    </div>
+    <div class="touch-group">
+      <button class="touch-button" data-control="interact" aria-label="Interagir">E</button>
+      <button class="touch-button" data-control="brake" aria-label="Freiner">▼</button>
+      <button class="touch-button" data-control="accelerate" aria-label="Accélérer">▲</button>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
