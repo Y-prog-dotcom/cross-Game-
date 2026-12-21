@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Cross Rider — Course de moto-cross</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #102a1d; color: #fff; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    button { font: inherit; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .hidden { display: none !important; }
+    #hud { position: fixed; inset: 0; z-index: 4; display: flex; justify-content: space-between; align-items: flex-start; padding: 16px; pointer-events: none; }
+    .hud-group { display: flex; gap: 10px; flex-wrap: wrap; }
+    .stat { min-width: 82px; padding: 10px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 14px; background: rgba(8,24,17,.72); box-shadow: 0 8px 24px rgba(0,0,0,.18); backdrop-filter: blur(8px); }
+    .stat span { display: block; margin-bottom: 2px; color: #b9d7c5; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .stat strong { font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
+    #hint { position: fixed; left: 50%; bottom: 18px; z-index: 4; transform: translateX(-50%); padding: 9px 14px; border-radius: 999px; background: rgba(8,24,17,.68); color: #d8eadf; font-size: 13px; white-space: nowrap; pointer-events: none; }
+    .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 20%, rgba(40,104,67,.5), rgba(5,18,12,.9)); }
+    .panel { width: min(540px, 100%); padding: 32px; border: 1px solid rgba(255,255,255,.16); border-radius: 26px; background: rgba(10,31,21,.92); box-shadow: 0 24px 80px rgba(0,0,0,.45); text-align: center; }
+    .eyebrow { margin: 0 0 8px; color: #ffd166; font-size: 12px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(38px, 8vw, 64px); line-height: .95; letter-spacing: -.05em; }
+    h1 em { color: #ffd166; font-style: normal; }
+    .lead { margin: 18px auto; max-width: 420px; color: #c8dbcf; line-height: 1.55; }
+    .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 22px 0; text-align: left; }
+    .control { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.06); color: #dce9e1; font-size: 14px; }
+    .control b { color: #fff; }
+    .primary { width: 100%; padding: 15px 22px; border: 0; border-radius: 14px; background: #ffd166; color: #2b210b; font-weight: 900; font-size: 17px; cursor: pointer; box-shadow: 0 8px 0 #b88922; transition: transform .12s, box-shadow .12s; }
+    .primary:hover { transform: translateY(-2px); box-shadow: 0 10px 0 #b88922; }
+    .primary:active { transform: translateY(5px); box-shadow: 0 3px 0 #b88922; }
+    .best { min-height: 20px; margin: 16px 0 0; color: #9fc2ac; font-size: 13px; }
+    #result-position { margin: 10px 0; color: #ffd166; font-size: 30px; font-weight: 900; }
+    #result-time { color: #d8eadf; font-size: 18px; font-variant-numeric: tabular-nums; }
+    #touch { position: fixed; inset: auto 18px 18px; z-index: 6; display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+    .touch-group { display: flex; gap: 12px; pointer-events: auto; }
+    .touch-button { width: 66px; height: 66px; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: rgba(8,24,17,.65); color: #fff; font-size: 24px; font-weight: 900; touch-action: none; user-select: none; }
+    .touch-button.active { background: #ffd166; color: #2b210b; }
+    @media (hover: none), (pointer: coarse) { #touch { display: flex; } #hint { display: none; } }
+    @media (max-width: 560px) { .panel { padding: 24px; } .controls { grid-template-columns: 1fr; } .stat { min-width: 68px; padding: 8px 10px; } .stat strong { font-size: 18px; } #hud { padding: 10px; } }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Jeu de course de moto-cross"></canvas>
+  <div id="hud" class="hidden">
+    <div class="hud-group">
+      <div class="stat"><span>Tour</span><strong id="lap">1/3</strong></div>
+      <div class="stat"><span>Position</span><strong id="position">1/4</strong></div>
+    </div>
+    <div class="hud-group">
+      <div class="stat"><span>Temps</span><strong id="time">00:00.000</strong></div>
+      <div class="stat"><span>km/h</span><strong id="speed">0</strong></div>
+    </div>
+  </div>
+  <div id="hint">Flèches ou ZQSD/WASD pour piloter · P pour pause</div>
+  <div id="menu" class="overlay">
+    <section class="panel">
+      <p class="eyebrow">Course hors-piste</p>
+      <h1>Cross <em>Rider</em></h1>
+      <p class="lead">Affronte trois riders sur un circuit boueux. Passe tous les checkpoints dans l’ordre et termine trois tours pour gagner.</p>
+      <div class="controls">
+        <div class="control"><b>Accélérer</b><br>↑, W ou Z</div>
+        <div class="control"><b>Freiner / marche arrière</b><br>↓, S</div>
+        <div class="control"><b>Tourner</b><br>← →, Q D ou A D</div>
+        <div class="control"><b>Pause</b><br>P ou Échap</div>
+      </div>
+      <button id="start" class="primary">Démarrer la course</button>
+      <p id="menu-best" class="best"></p>
+    </section>
+  </div>
+  <div id="result" class="overlay hidden">
+    <section class="panel">
+      <p class="eyebrow">Course terminée</p>
+      <h1>Résultat</h1>
+      <p id="result-position"></p>
+      <p id="result-time"></p>
+      <p id="result-best" class="best"></p>
+      <button id="restart" class="primary">Rejouer</button>
+    </section>
+  </div>
+  <div id="touch">
+    <div class="touch-group">
+      <button class="touch-button" data-control="left" aria-label="Tourner à gauche">←</button>
+      <button class="touch-button" data-control="right" aria-label="Tourner à droite">→</button>
+    </div>
+    <div class="touch-group">
+      <button class="touch-button" data-control="down" aria-label="Freiner">▼</button>
+      <button class="touch-button" data-control="up" aria-label="Accélérer">▲</button>
+    </div>
+  </div>
+  <script>
+    (() => {
+      'use strict';
+
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const hud = document.getElementById('hud');
+      const menu = document.getElementById('menu');
+      const result = document.getElementById('result');
+      const lapElement = document.getElementById('lap');
+      const positionElement = document.getElementById('position');
+      const timeElement = document.getElementById('time');
+      const speedElement = document.getElementById('speed');
+      const menuBest = document.getElementById('menu-best');
+      const resultPosition = document.getElementById('result-position');
+      const resultTime = document.getElementById('result-time');
+      const resultBest = document.getElementById('result-best');
+      const TOTAL_LAPS = 3;
+      const CHECKPOINT_COUNT = 8;
+      const TRACK_WIDTH = 150;
+      const WORLD = { width: 2000, height: 1300 };
+      const keys = { up: false, down: false, left: false, right: false };
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let state = 'menu';
+      let lastFrame = 0;
+      let countdown = 0;
+      let raceTime = 0;
+      let player = null;
+      let aiRacers = [];
+      let particles = [];
+      let finalPosition = 1;
+      let bestTime = loadBestTime();
+      let camera = { x: 1000, y: 650 };
+
+      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+      function catmullRom(p0, p1, p2, p3, t) {
+        const t2 = t * t;
+        const t3 = t2 * t;
+        return {
+          x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+          y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+        };
+      }
+
+      function buildTrack() {
+        const controls = [
+          { x: 330, y: 690 }, { x: 360, y: 410 }, { x: 640, y: 250 },
+          { x: 980, y: 310 }, { x: 1240, y: 210 }, { x: 1580, y: 320 },
+          { x: 1750, y: 560 }, { x: 1640, y: 850 }, { x: 1350, y: 1000 },
+          { x: 1000, y: 900 }, { x: 760, y: 1060 }, { x: 450, y: 990 }
+        ];
+        const dense = [];
+        for (let i = 0; i < controls.length; i++) {
+          const p0 = controls[(i - 1 + controls.length) % controls.length];
+          const p1 = controls[i];
+          const p2 = controls[(i + 1) % controls.length];
+          const p3 = controls[(i + 2) % controls.length];
+          for (let step = 0; step < 24; step++) dense.push(catmullRom(p0, p1, p2, p3, step / 24));
+        }
+        dense.push({ ...dense[0] });
+        const cumulative = [0];
+        for (let i = 1; i < dense.length; i++) cumulative.push(cumulative[i - 1] + distance(dense[i - 1], dense[i]));
+        const spacing = 8;
+        const count = Math.floor(cumulative[cumulative.length - 1] / spacing);
+        const points = [];
+        let segment = 0;
+        for (let i = 0; i < count; i++) {
+          const target = i * spacing;
+          while (segment < cumulative.length - 2 && cumulative[segment + 1] < target) segment++;
+          const span = cumulative[segment + 1] - cumulative[segment] || 1;
+          const t = (target - cumulative[segment]) / span;
+          points.push({ x: lerp(dense[segment].x, dense[segment + 1].x, t), y: lerp(dense[segment].y, dense[segment + 1].y, t) });
+        }
+        return { points, length: count * spacing };
+      }
+
+      const track = buildTrack();
+      const checkpoints = Array.from({ length: CHECKPOINT_COUNT }, (_, i) => pointAtDistance(i * track.length / CHECKPOINT_COUNT));
+
+      function pointAtDistance(value) {
+        const wrapped = ((value % track.length) + track.length) % track.length;
+        const exact = wrapped / track.length * track.points.length;
+        const index = Math.floor(exact) % track.points.length;
+        const next = (index + 1) % track.points.length;
+        const t = exact - Math.floor(exact);
+        const a = track.points[index];
+        const b = track.points[next];
+        return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), angle: Math.atan2(b.y - a.y, b.x - a.x) };
+      }
+
+      function nearestOnTrack(x, y) {
+        let bestDistance = Infinity;
+        let bestIndex = 0;
+        for (let i = 0; i < track.points.length; i++) {
+          const point = track.points[i];
+          const current = (point.x - x) ** 2 + (point.y - y) ** 2;
+          if (current < bestDistance) {
+            bestDistance = current;
+            bestIndex = i;
+          }
+        }
+        return { distance: Math.sqrt(bestDistance), distanceAlong: bestIndex / track.points.length * track.length };
+      }
+
+      function seededRandom(seed) {
+        let value = seed >>> 0;
+        return () => {
+          value = (value * 1664525 + 1013904223) >>> 0;
+          return value / 4294967296;
+        };
+      }
+
+      const random = seededRandom(42);
+      const patches = Array.from({ length: 150 }, () => ({ x: random() * WORLD.width, y: random() * WORLD.height, radius: 12 + random() * 45, tone: random() }));
+      const scenery = [];
+      for (let i = 0; i < 170; i++) {
+        const candidate = { x: 40 + random() * (WORLD.width - 80), y: 40 + random() * (WORLD.height - 80), radius: 12 + random() * 18, type: random() > 0.28 ? 'tree' : 'rock' };
+        if (nearestOnTrack(candidate.x, candidate.y).distance > TRACK_WIDTH * 0.75 + candidate.radius) scenery.push(candidate);
+      }
+
+      function loadBestTime() {
+        try {
+          const value = Number(localStorage.getItem('cross-rider-best'));
+          return value > 0 ? value : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function saveBestTime(value) {
+        bestTime = value;
+        try { localStorage.setItem('cross-rider-best', String(value)); } catch {}
+      }
+
+      function formatTime(value) {
+        const minutes = Math.floor(value / 60);
+        const seconds = Math.floor(value % 60);
+        const milliseconds = Math.floor((value % 1) * 1000);
+        return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(3, '0')}`;
+      }
+
+      function ordinal(value) {
+        return value === 1 ? '1er' : `${value}e`;
+      }
+
+      function resetRace() {
+        const start = pointAtDistance(0);
+        player = { x: start.x, y: start.y, angle: start.angle, speed: 0, lap: 0, currentCheckpoint: 0, nextCheckpoint: 1, offroad: false, nearestDistance: 0, raceDistance: 0 };
+        aiRacers = [
+          { name: 'Raptor', distance: -35, offset: -34, baseSpeed: 302, phase: 0.4, color: '#ff6b6b', finished: false, finishTime: null },
+          { name: 'Mudhawk', distance: -70, offset: 32, baseSpeed: 326, phase: 2.1, color: '#70d6ff', finished: false, finishTime: null },
+          { name: 'Torque', distance: -105, offset: 0, baseSpeed: 348, phase: 4.2, color: '#c792ea', finished: false, finishTime: null }
+        ];
+        particles = [];
+        raceTime = 0;
+        countdown = 3.5;
+        finalPosition = 1;
+        camera = { x: player.x, y: player.y };
+        Object.keys(keys).forEach(key => { keys[key] = false; });
+        updateBestLabels();
+        updateHud();
+      }
+
+      function startRace() {
+        resetRace();
+        state = 'countdown';
+        menu.classList.add('hidden');
+        result.classList.add('hidden');
+        hud.classList.remove('hidden');
+      }
+
+      function updateBestLabels() {
+        menuBest.textContent = bestTime ? `Meilleur temps : ${formatTime(bestTime)}` : 'Aucun temps enregistré pour le moment.';
+        resultBest.textContent = bestTime ? `Meilleur temps : ${formatTime(bestTime)}` : '';
+      }
+
+      function updatePlayer(dt) {
+        const nearest = nearestOnTrack(player.x, player.y);
+        player.nearestDistance = nearest.distance;
+        player.offroad = nearest.distance > TRACK_WIDTH * 0.48;
+        const accelerating = keys.up;
+        const braking = keys.down;
+        const maximumSpeed = player.offroad ? 215 : 430;
+        if (accelerating) player.speed += (player.offroad ? 175 : 300) * dt;
+        if (braking) player.speed -= 460 * dt;
+        if (!accelerating && !braking) player.speed *= Math.max(0, 1 - 1.35 * dt);
+        player.speed = clamp(player.speed, -120, maximumSpeed);
+        const steering = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
+        if (Math.abs(player.speed) > 4 && steering !== 0) {
+          const direction = player.speed >= 0 ? 1 : -1;
+          const grip = player.offroad ? 0.72 : 1;
+          player.angle += steering * direction * grip * 2.45 * dt * clamp(Math.abs(player.speed) / 140, 0, 1);
+        }
+        player.x += Math.cos(player.angle) * player.speed * dt;
+        player.y += Math.sin(player.angle) * player.speed * dt;
+        const boundedX = clamp(player.x, 35, WORLD.width - 35);
+        const boundedY = clamp(player.y, 35, WORLD.height - 35);
+        if (boundedX !== player.x || boundedY !== player.y) player.speed *= 0.45;
+        player.x = boundedX;
+        player.y = boundedY;
+        if (player.offroad && Math.abs(player.speed) > 70 && random() < dt * 24) spawnDust();
+        checkCheckpoints();
+        const segmentLength = track.length / CHECKPOINT_COUNT;
+        let checkpointDelta = nearest.distanceAlong - player.currentCheckpoint * segmentLength;
+        if (player.currentCheckpoint === 0 && checkpointDelta > track.length / 2) checkpointDelta -= track.length;
+        player.raceDistance = (player.lap * CHECKPOINT_COUNT + player.currentCheckpoint + clamp(checkpointDelta / segmentLength, 0, 1)) * segmentLength;
+      }
+
+      function checkCheckpoints() {
+        const checkpoint = checkpoints[player.nextCheckpoint];
+        if (distance(player, checkpoint) >= 88) return;
+        if (player.nextCheckpoint === 0) {
+          player.lap++;
+          player.currentCheckpoint = 0;
+          player.nextCheckpoint = 1;
+          if (player.lap >= TOTAL_LAPS) finishPlayer();
+        } else {
+          player.currentCheckpoint = player.nextCheckpoint;
+          player.nextCheckpoint = (player.nextCheckpoint + 1) % CHECKPOINT_COUNT;
+        }
+      }
+
+      function updateAi(dt) {
+        const totalDistance = TOTAL_LAPS * track.length;
+        for (const racer of aiRacers) {
+          const rubberBand = clamp((player.raceDistance - racer.distance) / 1800, -1, 1) * 24;
+          racer.distance += (racer.baseSpeed + rubberBand + Math.sin(raceTime * 0.8 + racer.phase) * 12) * dt;
+          if (!racer.finished && racer.distance >= totalDistance) {
+            racer.finished = true;
+            racer.finishTime = raceTime;
+          }
+        }
+      }
+
+      function currentPosition() {
+        let ahead = 0;
+        for (const racer of aiRacers) {
+          if (racer.finished ? racer.finishTime < raceTime : racer.distance > player.raceDistance) ahead++;
+        }
+        return ahead + 1;
+      }
+
+      function finishPlayer() {
+        const totalDistance = TOTAL_LAPS * track.length;
+        finalPosition = 1 + aiRacers.filter(racer => racer.finished ? racer.finishTime < raceTime : racer.distance >= totalDistance).length;
+        state = 'finished';
+        if (!bestTime || raceTime < bestTime) saveBestTime(raceTime);
+        resultPosition.textContent = `${ordinal(finalPosition)} place`;
+        resultTime.textContent = `Temps : ${formatTime(raceTime)}`;
+        updateBestLabels();
+        result.classList.remove('hidden');
+      }
+
+      function spawnDust() {
+        const backward = player.angle + Math.PI;
+        particles.push({
+          x: player.x + Math.cos(backward) * 20,
+          y: player.y + Math.sin(backward) * 20,
+          vx: Math.cos(backward) * 35 + (random() - 0.5) * 35,
+          vy: Math.sin(backward) * 35 + (random() - 0.5) * 35,
+          life: 0.65,
+          maxLife: 0.65,
+          size: 5 + random() * 8
+        });
+      }
+
+      function updateParticles(dt) {
+        for (const particle of particles) {
+          particle.life -= dt;
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          particle.size += dt * 12;
+        }
+        particles = particles.filter(particle => particle.life > 0);
+      }
+
+      function updateHud() {
+        if (!player) return;
+        lapElement.textContent = `${Math.min(player.lap + 1, TOTAL_LAPS)}/${TOTAL_LAPS}`;
+        positionElement.textContent = `${state === 'finished' ? finalPosition : currentPosition()}/4`;
+        timeElement.textContent = formatTime(raceTime);
+        speedElement.textContent = String(Math.round(Math.abs(player.speed) * 0.62));
+      }
+
+      function update(dt) {
+        raceTime += dt;
+        updatePlayer(dt);
+        if (state === 'racing') updateAi(dt);
+        updateParticles(dt);
+        updateHud();
+      }
+
+      function traceTrack() {
+        ctx.beginPath();
+        track.points.forEach((point, index) => {
+          if (index === 0) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        });
+        ctx.closePath();
+      }
+
+      function drawWorld() {
+        ctx.fillStyle = '#2f7048';
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        for (const patch of patches) {
+          ctx.fillStyle = patch.tone > 0.5 ? 'rgba(20,85,48,.22)' : 'rgba(119,151,92,.16)';
+          ctx.beginPath();
+          ctx.arc(patch.x, patch.y, patch.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        traceTrack();
+        ctx.strokeStyle = '#6f4d2c';
+        ctx.lineWidth = TRACK_WIDTH + 28;
+        ctx.stroke();
+        traceTrack();
+        ctx.strokeStyle = '#d8b36b';
+        ctx.lineWidth = TRACK_WIDTH;
+        ctx.stroke();
+        traceTrack();
+        ctx.strokeStyle = 'rgba(255,244,205,.28)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([18, 24]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawStartLine();
+        for (const item of scenery) drawScenery(item);
+        for (const particle of particles) {
+          ctx.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1) * 0.55;
+          ctx.fillStyle = '#e7c88e';
+          ctx.beginPath();
+          ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        for (const racer of aiRacers) {
+          const point = pointAtDistance(racer.distance);
+          const offsetX = Math.cos(point.angle + Math.PI / 2) * racer.offset;
+          const offsetY = Math.sin(point.angle + Math.PI / 2) * racer.offset;
+          drawRider(point.x + offsetX, point.y + offsetY, point.angle, racer.color, false);
+        }
+        drawRider(player.x, player.y, player.angle, '#ffd166', true);
+      }
+
+      function drawStartLine() {
+        const start = track.points[0];
+        const next = track.points[1];
+        const angle = Math.atan2(next.y - start.y, next.x - start.x);
+        ctx.save();
+        ctx.translate(start.x, start.y);
+        ctx.rotate(angle);
+        const rows = 10;
+        const cell = TRACK_WIDTH / rows;
+        for (let row = 0; row < rows; row++) {
+          for (let column = 0; column < 2; column++) {
+            ctx.fillStyle = (row + column) % 2 === 0 ? '#fff' : '#151515';
+            ctx.fillRect(-10 + column * 10, -TRACK_WIDTH / 2 + row * cell, 10, cell);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawScenery(item) {
+        ctx.fillStyle = 'rgba(0,0,0,.2)';
+        ctx.beginPath();
+        ctx.ellipse(item.x + 5, item.y + 7, item.radius, item.radius * 0.7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (item.type === 'tree') {
+          ctx.fillStyle = '#174d32';
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#2d8351';
+          ctx.beginPath();
+          ctx.arc(item.x - item.radius * 0.25, item.y - item.radius * 0.25, item.radius * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#87938a';
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, item.radius * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawRider(x, y, angle, color, isPlayer) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = 'rgba(0,0,0,.25)';
+        ctx.beginPath();
+        ctx.ellipse(0, 6, 28, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#151515';
+        ctx.fillRect(-23, -5, 15, 10);
+        ctx.fillRect(10, -5, 15, 10);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(-13, -8);
+        ctx.lineTo(14, -6);
+        ctx.lineTo(24, 0);
+        ctx.lineTo(14, 6);
+        ctx.lineTo(-13, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f2c49b';
+        ctx.beginPath();
+        ctx.arc(-3, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isPlayer ? '#fff' : '#26332c';
+        ctx.beginPath();
+        ctx.arc(-3, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (isPlayer) {
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.moveTo(0, -22);
+          ctx.lineTo(-6, -32);
+          ctx.lineTo(6, -32);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawCenteredText(text, size, color) {
+        ctx.fillStyle = color;
+        ctx.font = `900 ${size}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, width / 2, height / 2);
+      }
+
+      function draw() {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#102a1d';
+        ctx.fillRect(0, 0, width, height);
+        if (!player) return;
+        const zoom = clamp(Math.min(width / 1100, height / 750), 0.52, 1.15);
+        camera.x = lerp(camera.x, player.x, 0.12);
+        camera.y = lerp(camera.y, player.y, 0.12);
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-camera.x, -camera.y);
+        drawWorld();
+        ctx.restore();
+        if (state === 'countdown') {
+          ctx.fillStyle = 'rgba(0,0,0,.22)';
+          ctx.fillRect(0, 0, width, height);
+          const value = countdown > 0.5 ? String(Math.ceil(countdown - 0.5)) : 'GO!';
+          drawCenteredText(value, Math.min(120, width * 0.22), '#ffd166');
+        }
+        if (state === 'paused') {
+          ctx.fillStyle = 'rgba(0,0,0,.55)';
+          ctx.fillRect(0, 0, width, height);
+          drawCenteredText('PAUSE', Math.min(72, width * 0.14), '#fff');
+        }
+      }
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+      }
+
+      function togglePause() {
+        if (state === 'racing') state = 'paused';
+        else if (state === 'paused') state = 'racing';
+      }
+
+      const keyMap = {
+        ArrowUp: 'up', KeyW: 'up', KeyZ: 'up',
+        ArrowDown: 'down', KeyS: 'down',
+        ArrowLeft: 'left', KeyA: 'left', KeyQ: 'left',
+        ArrowRight: 'right', KeyD: 'right'
+      };
+
+      window.addEventListener('keydown', event => {
+        const control = keyMap[event.code];
+        if (control) {
+          keys[control] = true;
+          event.preventDefault();
+        }
+        if ((event.code === 'KeyP' || event.code === 'Escape') && (state === 'racing' || state === 'paused')) togglePause();
+        if (event.code === 'Enter' && state === 'menu') startRace();
+      });
+      window.addEventListener('keyup', event => {
+        const control = keyMap[event.code];
+        if (control) keys[control] = false;
+      });
+      window.addEventListener('blur', () => Object.keys(keys).forEach(key => { keys[key] = false; }));
+      window.addEventListener('resize', resize);
+      document.getElementById('start').addEventListener('click', startRace);
+      document.getElementById('restart').addEventListener('click', startRace);
+      document.querySelectorAll('[data-control]').forEach(button => {
+        const control = button.dataset.control;
+        const setControl = active => event => {
+          keys[control] = active;
+          button.classList.toggle('active', active);
+          if (event.cancelable) event.preventDefault();
+        };
+        button.addEventListener('pointerdown', setControl(true));
+        button.addEventListener('pointerup', setControl(false));
+        button.addEventListener('pointercancel', setControl(false));
+        button.addEventListener('pointerleave', setControl(false));
+      });
+
+      function frame(timestamp) {
+        const dt = Math.min(lastFrame ? (timestamp - lastFrame) / 1000 : 0, 0.05);
+        lastFrame = timestamp;
+        if (state === 'countdown') {
+          countdown -= dt;
+          if (countdown <= 0) state = 'racing';
+        } else if (state === 'racing') {
+          update(dt);
+        } else if (player) {
+          updateParticles(dt);
+        }
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      resize();
+      resetRace();
+      state = 'menu';
+      hud.classList.add('hidden');
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
