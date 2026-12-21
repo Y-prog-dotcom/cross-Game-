@@ -3,523 +3,119 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>LAST RIDER — Prototype browser</title>
+  <title>LAST RIDER — Malik et les missions de sauvetage</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d1016; color: #fff; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     button { font: inherit; }
     canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; background: #0d1016; }
     .hidden { display: none !important; }
-    .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: rgba(7,10,15,.82); }
-    .panel { width: min(560px, 100%); max-height: 94vh; overflow: auto; padding: 28px; border: 1px solid rgba(255,255,255,.16); border-radius: 24px; background: rgba(15,20,29,.96); box-shadow: 0 24px 80px rgba(0,0,0,.5); text-align: center; }
+    #hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+    .hud-top { display: flex; gap: 10px; padding: 14px; flex-wrap: wrap; }
+    .hud-box { min-width: 150px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(8,12,18,.78); }
+    .hud-box span { display: block; margin-bottom: 4px; color: #9fb0c2; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .hud-box strong { display: block; font-size: 16px; line-height: 1.25; }
+    .hud-box.wide { min-width: 290px; }
+    .bar { width: 150px; height: 10px; margin: 5px 0; border-radius: 999px; background: #3a2630; overflow: hidden; }
+    #hud-health { width: 100%; height: 100%; background: #70d6a0; }
+    #toast { position: absolute; left: 50%; bottom: 88px; max-width: min(620px, 90vw); transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: rgba(8,12,18,.85); color: #ffd166; text-align: center; font-size: 14px; }
+    .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: rgba(7,10,15,.84); }
+    .panel { width: min(620px, 100%); max-height: 94vh; overflow: auto; padding: 28px; border: 1px solid rgba(255,255,255,.16); border-radius: 24px; background: rgba(15,20,29,.97); box-shadow: 0 24px 80px rgba(0,0,0,.5); text-align: center; }
     .eyebrow { margin: 0 0 8px; color: #ffd166; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
-    h1 { margin: 0; font-size: clamp(42px, 9vw, 72px); line-height: .9; letter-spacing: -.05em; }
+    h1 { margin: 0 0 14px; font-size: clamp(36px, 8vw, 64px); line-height: .95; letter-spacing: -.04em; }
     h1 em { color: #ffd166; font-style: normal; }
-    #moto-sprite { display: block; width: min(260px, 62vw); max-height: 190px; margin: 18px auto 4px; object-fit: contain; }
-    .lead { margin: 12px auto 18px; max-width: 440px; color: #c8d0dc; line-height: 1.5; }
+    #menu-moto { display: block; width: min(250px, 60vw); max-height: 180px; margin: 12px auto; object-fit: contain; }
+    .lead { margin: 12px auto 18px; max-width: 520px; color: #c8d0dc; line-height: 1.55; }
     .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin: 18px 0; text-align: left; }
     .control { padding: 10px 12px; border-radius: 11px; background: rgba(255,255,255,.06); color: #dce3ec; font-size: 13px; }
     .control b { color: #fff; }
-    .primary { width: 100%; padding: 14px 20px; border: 0; border-radius: 13px; background: #ffd166; color: #2b210b; font-weight: 900; font-size: 17px; cursor: pointer; box-shadow: 0 7px 0 #b88922; }
-    .primary:active { transform: translateY(4px); box-shadow: 0 3px 0 #b88922; }
+    .primary, .secondary { width: 100%; margin-top: 10px; padding: 13px 18px; border: 0; border-radius: 13px; font-weight: 800; cursor: pointer; }
+    .primary { background: #ffd166; color: #2b210b; box-shadow: 0 6px 0 #b88922; }
+    .secondary { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; }
+    .primary:active { transform: translateY(3px); box-shadow: 0 3px 0 #b88922; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
     .best { min-height: 18px; margin: 14px 0 0; color: #9fb0c2; font-size: 13px; }
-    #result-reason { color: #d8e0ea; font-size: 17px; }
-    #result-stats { color: #9fb0c2; font-variant-numeric: tabular-nums; }
+    .upgrades { display: grid; gap: 4px; margin: 14px 0; }
+    #result-reason, #complete-reward { color: #d8e0ea; }
     #touch { position: fixed; inset: auto 18px 18px; z-index: 6; display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; }
-    .touch-group { display: flex; gap: 12px; pointer-events: auto; }
-    .touch-button { width: 66px; height: 66px; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: rgba(8,12,18,.72); color: #fff; font-size: 23px; font-weight: 900; touch-action: none; user-select: none; }
+    .touch-group { display: flex; gap: 10px; pointer-events: auto; }
+    .touch-button { width: 60px; height: 60px; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: rgba(8,12,18,.72); color: #fff; font-size: 20px; font-weight: 900; touch-action: none; user-select: none; }
     .touch-button.active { background: #ffd166; color: #2b210b; }
     @media (hover: none), (pointer: coarse) { #touch { display: flex; } }
-    @media (max-width: 560px) { .panel { padding: 20px; } .controls { grid-template-columns: 1fr; } #moto-sprite { max-height: 140px; } }
+    @media (max-width: 560px) { .panel { padding: 20px; } .controls { grid-template-columns: 1fr; } .hud-box { min-width: 120px; } .hud-box.wide { min-width: 220px; } }
   </style>
 </head>
 <body>
-  <canvas id="game" width="960" height="540" aria-label="Jeu LAST RIDER"></canvas>
+  <canvas id="game" width="960" height="540" aria-label="LAST RIDER 3D stylisé"></canvas>
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-box wide"><span id="hud-mission"></span><strong id="hud-objective"></strong></div>
+      <div class="hud-box"><span>Vie de Malik</span><div class="bar"><div id="hud-health"></div></div><strong id="hud-health-text"></strong></div>
+      <div class="hud-box"><span>Vitesse</span><strong id="hud-speed"></strong><span id="hud-timer"></span></div>
+      <div class="hud-box"><span>Argent</span><strong id="hud-money"></strong></div>
+    </div>
+    <div id="toast" class="hidden"></div>
+  </div>
   <div id="menu" class="overlay">
     <section class="panel">
-      <p class="eyebrow">Prototype browser · graphismes optimisés</p>
+      <p class="eyebrow">Prototype 3D stylisé · browser</p>
       <h1>LAST <em>RIDER</em></h1>
-      <img id="moto-sprite" src="assets/moto-sprite.webp" alt="Moto de référence Haojue DR 190">
-      <p class="lead">Traverse le wasteland, saute les obstacles et bats ton rival jusqu’à la ligne de finish. Ta moto ne peut pas encaisser plus de quatre impacts.</p>
+      <img id="menu-moto" src="assets/moto-sprite.webp" alt="Moto de référence fournie">
+      <p class="lead"><b>Malik, 29 ans</b>, ancien agent de sécurité devenu secouriste indépendant. Sur sa DR300 rouge, il affronte les accidents, les poursuites et le compte à rebours pour sauver des vies.</p>
       <div class="controls">
-        <div class="control"><b>Accélérer</b><br>→, D</div>
-        <div class="control"><b>Freiner</b><br>←, A</div>
-        <div class="control"><b>Sauter</b><br>Espace, ↑, W ou Z</div>
-        <div class="control"><b>Pause / Rejouer</b><br>P ou R</div>
+        <div class="control"><b>Accélérer / freiner</b><br>W / S ou ↑ / ↓</div>
+        <div class="control"><b>Diriger</b><br>A / D ou ← / →</div>
+        <div class="control"><b>Dériver</b><br>Espace</div>
+        <div class="control"><b>Wheeling</b><br>Maj</div>
+        <div class="control"><b>Interagir</b><br>E</div>
+        <div class="control"><b>Pause</b><br>P ou Échap</div>
       </div>
-      <button id="start" class="primary">Prendre la route</button>
-      <p id="menu-best" class="best"></p>
+      <button id="start" class="primary">Commencer la campagne</button>
+      <p id="menu-profile" class="best"></p>
     </section>
   </div>
-  <div id="result" class="overlay hidden">
+  <div id="story" class="overlay hidden">
+    <section class="panel">
+      <p id="story-kicker" class="eyebrow"></p>
+      <h1 id="story-title"></h1>
+      <p id="story-text" class="lead"></p>
+      <button id="story-start" class="primary">Démarrer la mission</button>
+    </section>
+  </div>
+  <div id="mission-complete" class="overlay hidden">
+    <section class="panel">
+      <p class="eyebrow">Mission terminée</p>
+      <h1 id="complete-title"></h1>
+      <p id="complete-reward" class="lead"></p>
+      <div class="upgrades">
+        <button id="upgrade-engine" class="secondary"></button>
+        <button id="upgrade-armor" class="secondary"></button>
+        <button id="upgrade-bike" class="secondary"></button>
+      </div>
+      <button id="next-mission" class="primary">Mission suivante</button>
+    </section>
+  </div>
+  <div id="game-over" class="overlay hidden">
     <section class="panel">
       <p class="eyebrow">Course terminée</p>
-      <h1 id="result-title">RÉSULTAT</h1>
-      <p id="result-reason"></p>
-      <p id="result-stats"></p>
-      <p id="result-best" class="best"></p>
-      <button id="restart" class="primary">Rejouer</button>
+      <h1 id="game-over-title">DÉFAITE</h1>
+      <p id="game-over-reason" class="lead"></p>
+      <button id="retry" class="primary">Réessayer la mission</button>
+      <button id="back-menu" class="secondary">Retour au menu</button>
     </section>
   </div>
   <div id="touch">
     <div class="touch-group">
-      <button class="touch-button" data-control="brake" aria-label="Freiner">◀</button>
-      <button class="touch-button" data-control="jump" aria-label="Sauter">▲</button>
+      <button class="touch-button" data-control="left" aria-label="Gauche">◀</button>
+      <button class="touch-button" data-control="right" aria-label="Droite">▶</button>
+      <button class="touch-button" data-control="drift" aria-label="Dériver">↔</button>
     </div>
     <div class="touch-group">
-      <button class="touch-button" data-control="accelerate" aria-label="Accélérer">▶</button>
+      <button class="touch-button" data-control="interact" aria-label="Interagir">E</button>
+      <button class="touch-button" data-control="brake" aria-label="Freiner">▼</button>
+      <button class="touch-button" data-control="accelerate" aria-label="Accélérer">▲</button>
     </div>
   </div>
-  <script>
-    (() => {
-      'use strict';
-
-      const canvas = document.getElementById('game');
-      const ctx = canvas.getContext('2d');
-      const menu = document.getElementById('menu');
-      const result = document.getElementById('result');
-      const resultTitle = document.getElementById('result-title');
-      const resultReason = document.getElementById('result-reason');
-      const resultStats = document.getElementById('result-stats');
-      const resultBest = document.getElementById('result-best');
-      const menuBest = document.getElementById('menu-best');
-      const motoImage = document.getElementById('moto-sprite');
-      const VIEW_WIDTH = 960;
-      const VIEW_HEIGHT = 540;
-      const GROUND_Y = 420;
-      const TRACK_LENGTH = 18000;
-      const PLAYER_X = 220;
-      const keys = { accelerate: false, brake: false, jump: false };
-      let state = 'menu';
-      let lastFrame = 0;
-      let countdown = 0;
-      let raceTime = 0;
-      let player = null;
-      let rival = null;
-      let obstacles = [];
-      let particles = [];
-      let particleCursor = 0;
-      let layers = [];
-      let bestTime = loadBestTime();
-
-      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
-      function seededRandom(seed) {
-        let value = seed >>> 0;
-        return () => {
-          value = (value * 1664525 + 1013904223) >>> 0;
-          return value / 4294967296;
-        };
-      }
-
-      const fxRandom = seededRandom(99);
-
-      function makeLayer(width, height, draw) {
-        const layer = document.createElement('canvas');
-        layer.width = width;
-        layer.height = height;
-        const layerContext = layer.getContext('2d');
-        draw(layerContext, width, height);
-        return layer;
-      }
-
-      function buildLayers() {
-        const random = seededRandom(7);
-        const sky = makeLayer(VIEW_WIDTH, VIEW_HEIGHT, (layer, width, height) => {
-          layer.fillStyle = '#171b26';
-          layer.fillRect(0, 0, width, height);
-          layer.fillStyle = '#f2b35c';
-          layer.beginPath();
-          layer.arc(600, 140, 54, 0, Math.PI * 2);
-          layer.fill();
-          layer.fillStyle = 'rgba(255,255,255,.08)';
-          for (let i = 0; i < 40; i++) layer.fillRect(random() * width, random() * 220, 2, 2);
-        });
-        const mountains = makeLayer(VIEW_WIDTH, 300, (layer, width, height) => {
-          layer.fillStyle = '#252b38';
-          layer.beginPath();
-          layer.moveTo(0, height);
-          for (let x = 0; x <= width; x += 80) layer.lineTo(x, 120 + random() * 110);
-          layer.lineTo(width, height);
-          layer.closePath();
-          layer.fill();
-        });
-        const ruins = makeLayer(VIEW_WIDTH, 260, (layer, width, height) => {
-          for (let x = 0; x < width; x += 62 + random() * 45) {
-            const buildingHeight = 55 + random() * 150;
-            const buildingWidth = 34 + random() * 30;
-            layer.fillStyle = '#171a22';
-            layer.fillRect(x, height - buildingHeight, buildingWidth, buildingHeight);
-            layer.fillStyle = '#d99a4e';
-            for (let row = 0; row < 3; row++) {
-              if (random() > 0.45) layer.fillRect(x + 8 + row * 9, height - buildingHeight + 14 + row * 22, 5, 8);
-            }
-          }
-        });
-        layers = [sky, mountains, ruins];
-      }
-
-      function buildObstacles() {
-        const random = seededRandom(19);
-        obstacles = [];
-        let x = 1100;
-        while (x < TRACK_LENGTH - 900) {
-          obstacles.push({ x, type: random() > 0.45 ? 'rock' : 'barrier', hit: false });
-          x += 520 + random() * 420;
-        }
-      }
-
-      function loadBestTime() {
-        try {
-          const value = Number(localStorage.getItem('last-rider-best'));
-          return value > 0 ? value : null;
-        } catch {
-          return null;
-        }
-      }
-
-      function saveBestTime(value) {
-        bestTime = value;
-        try { localStorage.setItem('last-rider-best', String(value)); } catch {}
-      }
-
-      function formatTime(value) {
-        const minutes = Math.floor(value / 60);
-        const seconds = Math.floor(value % 60);
-        const milliseconds = Math.floor((value % 1) * 1000);
-        return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(3, '0')}`;
-      }
-
-      function updateBestLabels() {
-        const label = bestTime ? `Meilleur temps : ${formatTime(bestTime)}` : 'Aucun temps de finish enregistré.';
-        menuBest.textContent = label;
-        resultBest.textContent = label;
-      }
-
-      function resetParticles() {
-        particles = Array.from({ length: 64 }, () => ({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 4 }));
-        particleCursor = 0;
-      }
-
-      function resetRace() {
-        player = { worldX: 0, y: GROUND_Y, vy: 0, speed: 0, health: 100, onGround: true, invulnerable: 0 };
-        rival = { worldX: 140, speed: 0, baseSpeed: 405 };
-        obstacles.forEach(obstacle => { obstacle.hit = false; });
-        raceTime = 0;
-        countdown = 3.2;
-        resetParticles();
-        Object.keys(keys).forEach(key => { keys[key] = false; });
-        updateBestLabels();
-      }
-
-      function startRace() {
-        resetRace();
-        state = 'countdown';
-        menu.classList.add('hidden');
-        result.classList.add('hidden');
-      }
-
-      function finishRace(win, reason) {
-        state = 'finished';
-        resultTitle.textContent = win ? 'VICTOIRE' : 'DÉFAITE';
-        resultTitle.style.color = win ? '#ffd166' : '#ff6b6b';
-        resultReason.textContent = reason;
-        resultStats.textContent = `Temps : ${formatTime(raceTime)} · Distance : ${Math.floor(player.worldX / 10)} m`;
-        if (win && (!bestTime || raceTime < bestTime)) saveBestTime(raceTime);
-        updateBestLabels();
-        result.classList.remove('hidden');
-      }
-
-      function spawnDust() {
-        const particle = particles[particleCursor];
-        particleCursor = (particleCursor + 1) % particles.length;
-        particle.active = true;
-        particle.x = PLAYER_X - 65 + fxRandom() * 25;
-        particle.y = player.y - 8;
-        particle.vx = -70 - fxRandom() * 70;
-        particle.vy = -20 - fxRandom() * 45;
-        particle.life = 0.5;
-        particle.maxLife = 0.5;
-        particle.size = 4 + fxRandom() * 5;
-      }
-
-      function updateParticles(dt) {
-        for (const particle of particles) {
-          if (!particle.active) continue;
-          particle.life -= dt;
-          particle.x += particle.vx * dt;
-          particle.y += particle.vy * dt;
-          particle.size += dt * 8;
-          if (particle.life <= 0) particle.active = false;
-        }
-      }
-
-      function update(dt) {
-        raceTime += dt;
-        if (player.invulnerable > 0) player.invulnerable -= dt;
-        if (keys.accelerate) player.speed += 280 * dt;
-        if (keys.brake) player.speed -= 520 * dt;
-        if (!keys.accelerate && !keys.brake) player.speed *= Math.max(0, 1 - 0.55 * dt);
-        player.speed = clamp(player.speed, 0, 520);
-        player.worldX += player.speed * dt;
-        if (keys.jump && player.onGround) {
-          player.vy = -650;
-          player.onGround = false;
-        }
-        if (!player.onGround) {
-          player.vy += 1800 * dt;
-          player.y += player.vy * dt;
-          if (player.y >= GROUND_Y) {
-            player.y = GROUND_Y;
-            player.vy = 0;
-            player.onGround = true;
-          }
-        }
-        for (const obstacle of obstacles) {
-          if (obstacle.hit) continue;
-          if (Math.abs(obstacle.x - player.worldX) < 58 && player.y > GROUND_Y - 72 && player.invulnerable <= 0) {
-            obstacle.hit = true;
-            player.health = Math.max(0, player.health - 25);
-            player.speed *= 0.35;
-            player.invulnerable = 1.1;
-          }
-        }
-        if (player.speed > 140 && player.onGround && fxRandom() < dt * 22) spawnDust();
-        const rubberBand = clamp((player.worldX - rival.worldX) / 2200, -1, 1) * 32;
-        rival.speed = rival.baseSpeed + rubberBand + Math.sin(raceTime * 0.9) * 18;
-        rival.worldX += rival.speed * dt;
-        updateParticles(dt);
-        if (player.health <= 0) {
-          finishRace(false, 'Ta moto est hors service.');
-          return;
-        }
-        if (player.worldX >= TRACK_LENGTH) {
-          finishRace(true, 'Tu as franchi la ligne de finish en premier.');
-          return;
-        }
-        if (rival.worldX >= TRACK_LENGTH) finishRace(false, 'Le rival a franchi la ligne de finish en premier.');
-      }
-
-      function drawLayer(layer, offset, y) {
-        const x = ((offset % VIEW_WIDTH) + VIEW_WIDTH) % VIEW_WIDTH;
-        ctx.drawImage(layer, x - VIEW_WIDTH, y);
-        ctx.drawImage(layer, x, y);
-      }
-
-      function drawObstacles() {
-        for (const obstacle of obstacles) {
-          const x = PLAYER_X + obstacle.x - player.worldX;
-          if (x < -100 || x > VIEW_WIDTH + 100) continue;
-          ctx.globalAlpha = obstacle.hit ? 0.35 : 1;
-          if (obstacle.type === 'rock') {
-            ctx.fillStyle = '#6f6a63';
-            ctx.beginPath();
-            ctx.moveTo(x - 35, GROUND_Y);
-            ctx.lineTo(x, GROUND_Y - 55);
-            ctx.lineTo(x + 35, GROUND_Y);
-            ctx.closePath();
-            ctx.fill();
-          } else {
-            ctx.fillStyle = '#8b3a3a';
-            ctx.fillRect(x - 40, GROUND_Y - 48, 80, 48);
-            ctx.fillStyle = '#f2c14e';
-            for (let i = 0; i < 4; i++) ctx.fillRect(x - 40 + i * 20, GROUND_Y - 48, 10, 48);
-          }
-          ctx.globalAlpha = 1;
-        }
-      }
-
-      function drawFinish() {
-        const x = PLAYER_X + TRACK_LENGTH - player.worldX;
-        if (x < -60 || x > VIEW_WIDTH + 60) return;
-        for (let row = 0; row < 12; row++) {
-          for (let column = 0; column < 2; column++) {
-            ctx.fillStyle = (row + column) % 2 === 0 ? '#fff' : '#111';
-            ctx.fillRect(x - 10 + column * 10, GROUND_Y - 240 + row * 20, 10, 20);
-          }
-        }
-        ctx.fillStyle = '#ffd166';
-        ctx.fillRect(x - 3, GROUND_Y - 260, 6, 260);
-      }
-
-      function drawParticles() {
-        ctx.fillStyle = '#d9b36b';
-        for (const particle of particles) {
-          if (!particle.active) continue;
-          ctx.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1) * 0.5;
-          ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
-        }
-        ctx.globalAlpha = 1;
-      }
-
-      function drawMoto(x, bottomY, alpha, markerColor) {
-        let spriteHeight = 90;
-        if (motoImage.complete && motoImage.naturalWidth > 0) {
-          const spriteWidth = 170;
-          spriteHeight = spriteWidth * motoImage.naturalHeight / motoImage.naturalWidth;
-          ctx.globalAlpha = alpha;
-          ctx.drawImage(motoImage, x - spriteWidth / 2, bottomY - spriteHeight, spriteWidth, spriteHeight);
-          ctx.globalAlpha = 1;
-        } else {
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = '#20242c';
-          ctx.fillRect(x - 60, bottomY - 38, 120, 24);
-          ctx.beginPath();
-          ctx.arc(x - 45, bottomY - 14, 18, 0, Math.PI * 2);
-          ctx.arc(x + 45, bottomY - 14, 18, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#b32635';
-          ctx.fillRect(x - 35, bottomY - 58, 70, 24);
-          ctx.globalAlpha = 1;
-          spriteHeight = 70;
-        }
-        ctx.fillStyle = markerColor;
-        ctx.beginPath();
-        ctx.moveTo(x, bottomY - spriteHeight - 8);
-        ctx.lineTo(x - 7, bottomY - spriteHeight - 20);
-        ctx.lineTo(x + 7, bottomY - spriteHeight - 20);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      function drawHud() {
-        ctx.fillStyle = 'rgba(8,12,18,.78)';
-        ctx.fillRect(16, 16, 292, 82);
-        ctx.fillStyle = '#9fb0c2';
-        ctx.font = '700 12px system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-        ctx.fillText('Vie de la moto', 30, 38);
-        ctx.fillStyle = '#3a2630';
-        ctx.fillRect(30, 50, 250, 14);
-        ctx.fillStyle = player.health > 50 ? '#70d6a0' : '#ff6b6b';
-        ctx.fillRect(30, 50, 250 * player.health / 100, 14);
-        ctx.fillStyle = '#fff';
-        ctx.font = '900 20px system-ui, sans-serif';
-        ctx.fillText(`${player.health} %`, 30, 86);
-        ctx.fillStyle = 'rgba(8,12,18,.78)';
-        ctx.fillRect(VIEW_WIDTH - 266, 16, 250, 82);
-        ctx.fillStyle = '#9fb0c2';
-        ctx.font = '700 12px system-ui, sans-serif';
-        ctx.fillText('Vitesse', VIEW_WIDTH - 250, 38);
-        ctx.fillText('Distance', VIEW_WIDTH - 250, 66);
-        ctx.fillStyle = '#fff';
-        ctx.font = '900 20px system-ui, sans-serif';
-        ctx.fillText(`${Math.round(player.speed * 0.45)} km/h`, VIEW_WIDTH - 160, 40);
-        ctx.fillText(`${Math.floor(player.worldX / 10)} / 1800 m`, VIEW_WIDTH - 160, 68);
-        ctx.fillStyle = 'rgba(8,12,18,.78)';
-        ctx.fillRect(VIEW_WIDTH / 2 - 62, 16, 124, 48);
-        ctx.fillStyle = '#ffd166';
-        ctx.font = '900 22px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`${player.worldX >= rival.worldX ? 1 : 2}/2`, VIEW_WIDTH / 2, 48);
-      }
-
-      function drawCenteredText(text, size, color) {
-        ctx.fillStyle = color;
-        ctx.font = `900 ${size}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, VIEW_WIDTH / 2, VIEW_HEIGHT / 2);
-      }
-
-      function draw() {
-        ctx.clearRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-        ctx.drawImage(layers[0], 0, 0);
-        drawLayer(layers[1], -player.worldX * 0.05, 120);
-        drawLayer(layers[2], -player.worldX * 0.18, 160);
-        ctx.fillStyle = '#3a2d28';
-        ctx.fillRect(0, GROUND_Y, VIEW_WIDTH, VIEW_HEIGHT - GROUND_Y);
-        ctx.fillStyle = '#d9a441';
-        ctx.fillRect(0, GROUND_Y, VIEW_WIDTH, 5);
-        for (let x = 0; x < VIEW_WIDTH; x += 80) {
-          const screenX = ((x - player.worldX * 0.5) % VIEW_WIDTH + VIEW_WIDTH) % VIEW_WIDTH;
-          ctx.fillStyle = 'rgba(255,255,255,.08)';
-          ctx.fillRect(screenX, GROUND_Y + 30 + (x % 3) * 20, 30, 4);
-        }
-        drawObstacles();
-        drawFinish();
-        drawParticles();
-        const rivalX = PLAYER_X + rival.worldX - player.worldX;
-        if (rivalX > -200 && rivalX < VIEW_WIDTH + 200) drawMoto(rivalX, GROUND_Y, 0.78, '#ff6b6b');
-        const playerAlpha = player.invulnerable > 0 && Math.floor(player.invulnerable * 12) % 2 === 0 ? 0.35 : 1;
-        drawMoto(PLAYER_X, player.y, playerAlpha, '#ffd166');
-        drawHud();
-        if (state === 'countdown') {
-          ctx.fillStyle = 'rgba(0,0,0,.25)';
-          ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-          const value = countdown > 0.5 ? String(Math.ceil(countdown - 0.5)) : 'GO!';
-          drawCenteredText(value, 110, '#ffd166');
-        }
-        if (state === 'paused') {
-          ctx.fillStyle = 'rgba(0,0,0,.55)';
-          ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-          drawCenteredText('PAUSE', 72, '#fff');
-        }
-      }
-
-      function togglePause() {
-        if (state === 'racing') state = 'paused';
-        else if (state === 'paused') state = 'racing';
-      }
-
-      const keyMap = {
-        ArrowRight: 'accelerate', KeyD: 'accelerate',
-        ArrowLeft: 'brake', KeyA: 'brake',
-        Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyZ: 'jump'
-      };
-
-      window.addEventListener('keydown', event => {
-        const control = keyMap[event.code];
-        if (control) {
-          keys[control] = true;
-          event.preventDefault();
-        }
-        if ((event.code === 'KeyP' || event.code === 'Escape') && (state === 'racing' || state === 'paused')) togglePause();
-        if (event.code === 'Enter' && state === 'menu') startRace();
-        if (event.code === 'KeyR' && state === 'finished') startRace();
-      });
-      window.addEventListener('keyup', event => {
-        const control = keyMap[event.code];
-        if (control) keys[control] = false;
-      });
-      window.addEventListener('blur', () => Object.keys(keys).forEach(key => { keys[key] = false; }));
-      document.getElementById('start').addEventListener('click', startRace);
-      document.getElementById('restart').addEventListener('click', startRace);
-      document.querySelectorAll('[data-control]').forEach(button => {
-        const control = button.dataset.control;
-        const setControl = active => event => {
-          keys[control] = active;
-          button.classList.toggle('active', active);
-          if (event.cancelable) event.preventDefault();
-        };
-        button.addEventListener('pointerdown', setControl(true));
-        button.addEventListener('pointerup', setControl(false));
-        button.addEventListener('pointercancel', setControl(false));
-        button.addEventListener('pointerleave', setControl(false));
-      });
-
-      function frame(timestamp) {
-        const dt = Math.min(lastFrame ? (timestamp - lastFrame) / 1000 : 0, 0.05);
-        lastFrame = timestamp;
-        if (state === 'countdown') {
-          countdown -= dt;
-          if (countdown <= 0) state = 'racing';
-        } else if (state === 'racing') {
-          update(dt);
-        } else {
-          updateParticles(dt);
-        }
-        draw();
-        requestAnimationFrame(frame);
-      }
-
-      buildLayers();
-      buildObstacles();
-      resetRace();
-      state = 'menu';
-      requestAnimationFrame(frame);
-    })();
-  </script>
+  <script src="game.js"></script>
 </body>
 </html>

@@ -23,45 +23,28 @@ function createElement(id) {
   };
 }
 
-function createContext2d() {
-  return new Proxy({}, {
-    get: (target, property) => target[property] || (() => {}),
-    set: (target, property, value) => { target[property] = value; return true; }
-  });
-}
-
-function createCanvas() {
-  const canvas = createElement('canvas');
-  canvas.width = 0;
-  canvas.height = 0;
-  canvas.getContext = () => createContext2d();
-  return canvas;
-}
-
 function createHarness() {
   const elements = new Map();
   const getElement = id => {
     if (!elements.has(id)) {
-      const element = id === 'game' ? createCanvas() : createElement(id);
-      if (id === 'moto-sprite') {
-        element.complete = true;
-        element.naturalWidth = 331;
-        element.naturalHeight = 284;
+      const element = createElement(id);
+      if (id === 'game') {
+        element.width = 960;
+        element.height = 540;
+        element.getContext = () => null;
       }
       elements.set(id, element);
     }
     return elements.get(id);
   };
-  const windowListeners = {};
   const sandbox = {
     console,
     document: {
       getElementById: getElement,
-      createElement: tag => tag === 'canvas' ? createCanvas() : createElement(tag),
       querySelectorAll: () => []
     },
     window: {
-      addEventListener: (name, callback) => { (windowListeners[name] ||= []).push(callback); }
+      addEventListener: () => {}
     },
     localStorage: {
       value: null,
@@ -71,83 +54,90 @@ function createHarness() {
     requestAnimationFrame: () => {}
   };
   vm.createContext(sandbox);
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const match = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(match, 'Script LAST RIDER introuvable');
-  const anchor = '      buildLayers();';
-  assert.ok(match[1].includes(anchor), 'Point d’insertion du test introuvable');
-  const source = match[1].replace(anchor, `      globalThis.__lastRider = {
-        startRace,
-        update,
-        GROUND_Y,
-        TRACK_LENGTH,
-        get keys() { return keys; },
-        get obstacles() { return obstacles; },
-        get player() { return player; },
-        get rival() { return rival; },
-        get state() { return state; },
-        set state(value) { state = value; },
-        get raceTime() { return raceTime; },
-        set raceTime(value) { raceTime = value; }
-      };
+  const source = fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8');
+  const anchor = '  init();';
+  assert.ok(source.includes(anchor), 'Point d’initialisation introuvable');
+  const injected = source.replace(anchor, `  globalThis.__lastRider = {
+    startMission,
+    update,
+    interact,
+    buyUpgrade,
+    missions,
+    keys,
+    maxHealth,
+    maxSpeed,
+    get player() { return player; },
+    get mission() { return mission; },
+    get missionIndex() { return missionIndex; },
+    get missionStage() { return missionStage; },
+    get pursuers() { return pursuers; },
+    get profile() { return profile; },
+    get state() { return state; },
+    get timeLeft() { return timeLeft; },
+    set timeLeft(value) { timeLeft = value; }
+  };
 ${anchor}`);
-  vm.runInContext(source, sandbox);
-  return { sandbox, getElement, windowListeners };
+  vm.runInContext(injected, sandbox);
+  return { sandbox, getElement };
 }
 
-test('le saut décolle puis ramène la moto au sol', () => {
+test('la mission 1 demande de récupérer puis transporter la victime', () => {
   const harness = createHarness();
   const api = harness.sandbox.__lastRider;
-  api.startRace();
-  api.state = 'racing';
-  const player = api.player;
-  api.keys.jump = true;
-  api.update(0.016);
-  assert.equal(player.onGround, false);
-  assert.ok(player.vy < 0);
-  api.keys.jump = false;
-  for (let i = 0; i < 120; i++) api.update(0.016);
-  assert.equal(player.onGround, true);
-  assert.equal(player.y, api.GROUND_Y);
+  api.startMission(0);
+  assert.equal(api.state, 'playing');
+  assert.equal(api.missionStage, 'toVictim');
+  api.player.x = api.mission.victim.x;
+  api.player.z = api.mission.victim.z;
+  api.interact();
+  assert.equal(api.missionStage, 'toDropoff');
+  api.player.x = api.mission.dropoff.x;
+  api.player.z = api.mission.dropoff.z;
+  api.interact();
+  assert.equal(api.state, 'missionComplete');
+  assert.equal(api.profile.money, 500);
 });
 
-test('un impact au sol retire de la vie et réduit la vitesse', () => {
+test('l’accélération fait avancer Malik', () => {
   const harness = createHarness();
   const api = harness.sandbox.__lastRider;
-  api.startRace();
-  api.state = 'racing';
-  const player = api.player;
-  const obstacle = api.obstacles[0];
-  player.worldX = obstacle.x;
-  player.y = api.GROUND_Y;
-  player.speed = 400;
-  player.invulnerable = 0;
-  api.update(0);
-  assert.equal(player.health, 75);
-  assert.equal(obstacle.hit, true);
-  assert.ok(player.speed < 400);
+  api.startMission(0);
+  api.keys.accelerate = true;
+  for (let i = 0; i < 60; i++) api.update(1 / 60);
+  assert.ok(api.player.speed > 0);
+  assert.ok(api.player.z > 0);
 });
 
-test('franchir la ligne de finish fait gagner la course', () => {
+test('les poursuivants apparaissent après la récupération du témoin', () => {
   const harness = createHarness();
   const api = harness.sandbox.__lastRider;
-  api.startRace();
-  api.state = 'racing';
-  api.raceTime = 42.5;
-  api.player.worldX = api.TRACK_LENGTH;
-  api.update(0);
-  assert.equal(api.state, 'finished');
-  assert.equal(harness.getElement('result-title').textContent, 'VICTOIRE');
-  assert.equal(harness.getElement('result').classList.contains('hidden'), false);
+  api.startMission(1);
+  api.player.x = api.mission.victim.x;
+  api.player.z = api.mission.victim.z;
+  api.interact();
+  assert.equal(api.missionStage, 'toDropoff');
+  assert.equal(api.pursuers.length, 3);
 });
 
-test('le rival peut remporter la course', () => {
+test('le compte à rebours fait échouer la mission 4', () => {
   const harness = createHarness();
   const api = harness.sandbox.__lastRider;
-  api.startRace();
-  api.state = 'racing';
-  api.rival.worldX = api.TRACK_LENGTH;
-  api.update(0);
-  assert.equal(api.state, 'finished');
-  assert.equal(harness.getElement('result-title').textContent, 'DÉFAITE');
+  api.startMission(3);
+  api.timeLeft = 0.01;
+  api.update(0.02);
+  assert.equal(api.state, 'gameOver');
+  assert.equal(harness.getElement('game-over-title').textContent, 'DÉFAITE');
+});
+
+test('les améliorations consomment l’argent et augmentent les performances', () => {
+  const harness = createHarness();
+  const api = harness.sandbox.__lastRider;
+  api.startMission(0);
+  api.profile.money = 2000;
+  api.buyUpgrade('engine');
+  api.buyUpgrade('bike');
+  assert.equal(api.profile.engine, 1);
+  assert.equal(api.profile.bike, 'DR500');
+  assert.equal(api.profile.money, 0);
+  assert.equal(api.maxSpeed(), 52);
 });
