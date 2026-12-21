@@ -1,5 +1,7 @@
 # Cross Rider
 
+![Aperçu du jeu Cross Rider](docs/preview.png)
+
 Jeu de course de moto-cross autonome, joué dans le navigateur avec HTML, CSS et Canvas. Aucune installation ni dépendance n’est nécessaire.
 
 ## Lancer le jeu
